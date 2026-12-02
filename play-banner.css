@@ -32,3 +32,18 @@
   .play-banner-slot p { margin: 0 0 .35rem; }
   .play-banner-slot iframe { display: block; width: 160px; height: 600px; border: 0; background: transparent; }
 }
+
+#play-banner-mobile { display: none; }
+@media (min-width: 320px) and (hover: none) and (pointer: coarse) {
+  #play-banner-mobile:not([hidden]) {
+    display: block;
+    width: 320px;
+    max-width: 100%;
+    margin: 1.5rem auto 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: .76rem;
+  }
+  #play-banner-mobile p { margin: 0 0 .35rem; }
+  #play-banner-mobile iframe { display: block; width: 320px; height: 50px; margin-inline: auto; border: 0; }
+}

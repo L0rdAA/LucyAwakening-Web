@@ -8,10 +8,14 @@
   const gateCookie = '; Path=/; Secure; SameSite=Lax';
   if (location.origin !== origin || window.origin !== origin || window.top !== window || location.pathname !== '/') return;
 
-  const media = matchMedia('(min-width: 1480px) and (hover: hover) and (pointer: fine)');
+  const desktop = matchMedia('(min-width: 1480px) and (hover: hover) and (pointer: fine)');
+  const mobile = matchMedia('(min-width: 320px) and (hover: none) and (pointer: coarse)');
+  const format = () => desktop.matches ? 'desktop' : mobile.matches ? 'mobile' : '';
   const addMediaListener = callback => {
-    if (typeof media.addEventListener === 'function') media.addEventListener('change', callback);
-    else if (typeof media.addListener === 'function') media.addListener(callback);
+    for (const media of [desktop, mobile]) {
+      if (typeof media.addEventListener === 'function') media.addEventListener('change', callback);
+      else if (typeof media.addListener === 'function') media.addListener(callback);
+    }
   };
   const protectedPage = document.body.dataset.playBannerRoute === 'true' &&
     new URLSearchParams(location.search).get('play-banner') === '1';
@@ -27,7 +31,8 @@
       sessionStorage.removeItem(key);
     } catch (_) {}
     const age = Date.now() - grant;
-    if (!media.matches || !grant || age < 0 || age > 15000) {
+    const activeFormat = format();
+    if (!activeFormat || !grant || age < 0 || age > 15000) {
       location.replace(playPath);
       return;
     }
@@ -40,29 +45,47 @@
       return;
     }
     try { history.replaceState(history.state, '', playPath); } catch (_) {}
-    stage.classList.add('play-banner-active');
-    rail.hidden = false;
     active = true;
-    // Keep the provider's original parser-time, standard-display tag verbatim.
-    document.write(
-      "<script>atOptions = {'key':'e73878fc4620d0a640df1b47552532c4','format':'iframe','height':600,'width':160,'params':{}}</script>" +
-      '<script src="https://bauval.org/22/e73878fc4620d0a640df1b47552532c4"></script>'
-    );
-    // The left parser hook may write its distinct tag only inside the
-    // production, protected document after this script consumed fresh consent.
-    Object.defineProperty(window, '__lucyWriteLeftBanner', {
-      configurable: true,
-      value: writer => {
-        delete window.__lucyWriteLeftBanner;
-        const left = leftRail();
-        if (!media.matches || !left || document.currentScript?.parentElement !== left) return;
-        left.hidden = false;
-        writer();
-      },
-    });
+    if (activeFormat === 'desktop') {
+      stage.classList.add('play-banner-active');
+      rail.hidden = false;
+      // Keep the provider's original parser-time, standard-display tag verbatim.
+      document.write(
+        "<script>atOptions = {'key':'e73878fc4620d0a640df1b47552532c4','format':'iframe','height':600,'width':160,'params':{}}</script>" +
+        '<script src="https://bauval.org/22/e73878fc4620d0a640df1b47552532c4"></script>'
+      );
+      // The left parser hook may write its distinct tag only inside the
+      // production, protected document after this script consumed fresh consent.
+      Object.defineProperty(window, '__lucyWriteLeftBanner', {
+        configurable: true,
+        value: writer => {
+          delete window.__lucyWriteLeftBanner;
+          const left = leftRail();
+          if (format() !== activeFormat || !left || document.currentScript?.parentElement !== left) return;
+          left.hidden = false;
+          writer();
+        },
+      });
+    } else {
+      Object.defineProperty(window, '__lucyWriteMobileBanner', {
+        configurable: true,
+        value: writer => {
+          delete window.__lucyWriteMobileBanner;
+          const slot = document.getElementById('play-banner-mobile');
+          if (format() !== activeFormat || !slot || document.currentScript?.parentElement !== slot) return;
+          slot.hidden = false;
+          writer();
+        },
+      });
+    }
     window.addEventListener('pageshow', event => { if (event.persisted) advertExit(); });
     addMediaListener(() => {
-      if (!media.matches) {
+      if (format() !== activeFormat) {
+        const mobileSlot = document.getElementById('play-banner-mobile');
+        if (mobileSlot) {
+          mobileSlot.replaceChildren();
+          mobileSlot.hidden = true;
+        }
         rail.replaceChildren();
         rail.hidden = true;
         const left = leftRail();
@@ -96,10 +119,10 @@
     const button = document.getElementById('play-banner-allow');
     const status = document.getElementById('play-banner-status');
     if (!panel || !button || !status) return;
-    panel.hidden = !media.matches;
-    addMediaListener(() => { panel.hidden = !media.matches; });
+    panel.hidden = !format();
+    addMediaListener(() => { panel.hidden = !format(); });
     button.addEventListener('click', async event => {
-      if (!event.isTrusted || !media.matches || button.disabled) return;
+      if (!event.isTrusted || !format() || button.disabled) return;
       try {
         button.disabled = true;
         document.cookie = gate + '=1; Max-Age=30' + gateCookie;
@@ -108,7 +131,7 @@
         const safetyPolicy = "sandbox allow-scripts allow-same-origin; frame-ancestors 'none'";
         if (!response.ok || response.headers.get('X-Lucy-Play-Banner') !== 'protected' ||
             !(policy === safetyPolicy || policy.endsWith(', ' + safetyPolicy)) ||
-            /\b(?:allow-popups|allow-popups-to-escape-sandbox)\b/.test(policy) || !media.matches) {
+            /\b(?:allow-popups|allow-popups-to-escape-sandbox)\b/.test(policy) || !format()) {
           throw new Error('Unavailable');
         }
         sessionStorage.setItem(key, String(Date.now()));
